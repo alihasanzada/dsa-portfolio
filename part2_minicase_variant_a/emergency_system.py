@@ -1,19 +1,33 @@
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
-@dataclass
+
+@dataclass(frozen=True)
 class PatientRequest:
     fin: str
     priority: int
     timestamp: int
     complaint: str
 
+
+def validate(req: PatientRequest) -> None:
+    if not isinstance(req.priority, int) or not 1 <= req.priority <= 10:
+        raise ValueError("Prioritet 1-10 araliginda olmalidir.")
+
+
+def higher(a: PatientRequest, b: PatientRequest) -> bool:
+    # Eyni prioritetdə daha əvvəl qeydiyyata alınan üstün sayılır.
+    return (a.priority, -a.timestamp) > (b.priority, -b.timestamp)
+
+
 class CustomHashTable:
-    def __init__(self, initial_capacity: int = 16, max_load_factor: float = 0.75) -> None:
+    """Separate chaining: hər indeksdə FİN və tarixçə cütlərinin siyahısı."""
+    def __init__(self, initial_capacity: int = 16) -> None:
         self.capacity = max(4, initial_capacity)
-        self.max_load_factor = max_load_factor
-        self.buckets: List[List[Tuple[str, List[PatientRequest]]]] = [[] for _ in range(self.capacity)]
-        self.size = 0
+        self.buckets: List[List[Tuple[str, List[PatientRequest]]]] = [
+            [] for _ in range(self.capacity)
+        ]
+        self.size = 0  # fərqli FİN sayı
 
     def _hash(self, key: str) -> int:
         h = 2166136261
@@ -26,49 +40,44 @@ class CustomHashTable:
         old = self.buckets
         self.capacity *= 2
         self.buckets = [[] for _ in range(self.capacity)]
-        self.size = 0
-        for b in old:
-            for k, recs in b:
-                for r in recs:
-                    self.insert(k, r)
+        # Mövcud tarixçə siyahılarını köçürmürük, yalnız yeni indeksə yerləşdiririk.
+        for bucket in old:
+            for key, records in bucket:
+                self.buckets[self._hash(key)].append((key, records))
 
     def insert(self, key: str, record: PatientRequest) -> None:
-        if (self.size + 1) / self.capacity > self.max_load_factor:
-            self._resize()
         idx = self._hash(key)
-        for pair in self.buckets[idx]:
-            if pair[0] == key:
-                pair[1].append(record)
-                self.size += 1
+        for k, records in self.buckets[idx]:
+            if k == key:
+                records.append(record)
                 return
+        if (self.size + 1) / self.capacity > 0.75:
+            self._resize()
+            idx = self._hash(key)
         self.buckets[idx].append((key, [record]))
         self.size += 1
 
     def get_history(self, key: str) -> List[PatientRequest]:
-        idx = self._hash(key)
-        for k, recs in self.buckets[idx]:
+        for k, records in self.buckets[self._hash(key)]:
             if k == key:
-                return list(recs)
+                return list(records)
         return []
+
 
 class EmergencyMaxHeap:
     def __init__(self) -> None:
         self.heap: List[PatientRequest] = []
 
-    @staticmethod
-    def _higher(a: PatientRequest, b: PatientRequest) -> bool:
-        return (a.priority > b.priority) if a.priority != b.priority else (a.timestamp < b.timestamp)
-
     def push(self, item: PatientRequest) -> None:
         self.heap.append(item)
         i = len(self.heap) - 1
+        # Yeni elementi valideyni ilə müqayisə edərək yuxarı qaldır.
         while i > 0:
             p = (i - 1) // 2
-            if self._higher(self.heap[i], self.heap[p]):
-                self.heap[i], self.heap[p] = self.heap[p], self.heap[i]
-                i = p
-            else:
+            if not higher(self.heap[i], self.heap[p]):
                 break
+            self.heap[i], self.heap[p] = self.heap[p], self.heap[i]
+            i = p
 
     def pop(self) -> Optional[PatientRequest]:
         if not self.heap:
@@ -79,17 +88,20 @@ class EmergencyMaxHeap:
             self.heap[0] = last
             i = 0
             n = len(self.heap)
+            # Kökdən başlayaraq daha üstün övladla yer dəyiş.
             while True:
                 best = i
-                l, r = 2 * i + 1, 2 * i + 2
-                if l < n and self._higher(self.heap[l], self.heap[best]): best = l
-                if r < n and self._higher(self.heap[r], self.heap[best]): best = r
-                if best != i:
-                    self.heap[i], self.heap[best] = self.heap[best], self.heap[i]
-                    i = best
-                else:
+                left, right = 2 * i + 1, 2 * i + 2
+                if left < n and higher(self.heap[left], self.heap[best]):
+                    best = left
+                if right < n and higher(self.heap[right], self.heap[best]):
+                    best = right
+                if best == i:
                     break
+                self.heap[i], self.heap[best] = self.heap[best], self.heap[i]
+                i = best
         return top
+
 
 class TriageHeapHashSystem:
     def __init__(self) -> None:
@@ -97,8 +109,7 @@ class TriageHeapHashSystem:
         self.history = CustomHashTable()
 
     def admit_request(self, req: PatientRequest) -> None:
-        if not (0 <= req.priority <= 10):
-            raise ValueError("Prioritet 0-10 araliginda olmalidir.")
+        validate(req)
         self.queue.push(req)
         self.history.insert(req.fin, req)
 
@@ -108,22 +119,28 @@ class TriageHeapHashSystem:
     def lookup_fin(self, fin: str) -> List[PatientRequest]:
         return self.history.get_history(fin)
 
+
 class SortedArrayTriageSystem:
     def __init__(self) -> None:
         self.items: List[PatientRequest] = []
+        self.history: List[PatientRequest] = []
 
     def admit_request(self, req: PatientRequest) -> None:
-        pos = 0
-        while pos < len(self.items):
-            cur = self.items[pos]
-            if cur.priority < req.priority or (cur.priority == req.priority and cur.timestamp > req.timestamp):
-                pos += 1
+        validate(req)
+        # İkili axtarışla mövqeyi tapırıq; list.insert yenə O(n) sürüşdürür.
+        lo, hi = 0, len(self.items)
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if higher(req, self.items[mid]):
+                lo = mid + 1
             else:
-                break
-        self.items.insert(pos, req)
+                hi = mid
+        self.items.insert(lo, req)
+        self.history.append(req)
 
     def treat_next(self) -> Optional[PatientRequest]:
         return self.items.pop() if self.items else None
 
     def lookup_fin(self, fin: str) -> List[PatientRequest]:
-        return [x for x in self.items if x.fin == fin]
+        # Növbədən çıxarılan xəstələrin tarixçəsi də saxlanılır.
+        return [req for req in self.history if req.fin == fin]
