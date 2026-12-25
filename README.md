@@ -118,10 +118,4 @@ Hər təkrarda qəbul sırası və tarixçə nəticələrinin bərabərliyi asse
 
 N > 10^7 olduqda prioritet yalnız 10 dəyər aldığı üçün 10 FIFO növbəsi də nəzərdən keçirilə bilər (qeydiyyat vaxtı giriş ardıcıllığına uyğundursa). Növbələr sabit sayda olduğundan maksimum prioritetin aşkarlanması O(1)-dir. Tarixçə üçün RAM əvəzinə diskdə indekslənmiş verilənlər bazası, keş, paket emalı və məlumatların bölünməsi istifadə oluna bilər. Paralel müraciətlərdə sinxronizasiya və davamlı saxlanma tələb olunur.
 
-**AI şəffaflıq bəyanatı:** ChatGPT bu portfolionun yoxlanılması və tamamlanmasında istifadə edilib: kodun təhlili, çatışmayan BST nümunəsinin yazılması, tarixçənin düzəldilməsi, giriş validasiyası, testlərin hazırlanması, benchmark və sənədləşdirmə. Son dəyişikliklərin kodunu və sənədlərini ChatGPT hazırlayıb, test və ölçmələri öz icra mühitində işə salıb. Tələbə təhvil verməzdən əvvəl xüsusilə push, pop, lookup_fin və BST search funksiyalarını özü oxuyub izah etməyə hazırlaşmalıdır.
-
-İstifadə olunan sorğulardan:
-- “Həmin github reponu falan yoxla gör gər şey qaydasındadı və bütün kodlar ordadı?”
-- “Onda o boslqulari da tez bir zamanda hell edekde vaxt azdi. Tam hazır olsun bu portfolio mini case falan”
-
-İlk sorğu ilə birlikdə 10 ballıq rubrikanın tam mətni və repozitoriya linki təqdim olunub.
+**AI şəffaflığı:** ChatGPT kodun tamamlanması, səhvlərin düzəldilməsi, testlər və performans analizində istifadə olunub.
